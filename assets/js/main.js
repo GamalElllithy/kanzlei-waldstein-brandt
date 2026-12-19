@@ -263,3 +263,256 @@
     el.textContent = String(new Date().getFullYear());
   });
 })();
+
+/* Waldstein & Brandt — Bewegung
+   Läuft nur, wenn das Dokument als "js-motion" markiert ist und der Nutzer
+   keine reduzierte Bewegung eingestellt hat. Alles andere bleibt statisch. */
+
+(function () {
+  "use strict";
+
+  var root = document.documentElement;
+  if (!root.classList.contains("js-motion")) return;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    root.classList.remove("js-motion");
+    return;
+  }
+
+  window.__wbMotion = true;
+
+  var raf = window.requestAnimationFrame.bind(window);
+
+  /* ---------- Elemente, die beim Scrollen ankommen ---------- */
+
+  var GROUPS = [
+    [".facts .fact", 80],
+    [".section-head__main > *", 90],
+    [".section-head__aside", 0],
+    [".service", 55],
+    [".step", 70],
+    [".person", 80],
+    [".principle", 70],
+    [".split__body > *", 70],
+    [".figure", 0],
+    [".detail", 0],
+    [".aside-nav", 0],
+    [".team-lead", 0]
+  ];
+
+  function mark(el, delay) {
+    if (el.hasAttribute("data-anim")) return;
+    el.setAttribute("data-anim", "up");
+    if (delay) el.style.setProperty("--d", (delay / 1000).toFixed(3) + "s");
+  }
+
+  GROUPS.forEach(function (group) {
+    Array.prototype.forEach.call(document.querySelectorAll(group[0]), function (el, i) {
+      mark(el, i * group[1]);
+    });
+  });
+
+  /* ---------- Überschriftenzeilen aus der Maske ---------- */
+
+  function maskLines(el) {
+    var masks = [];
+    if (!el) return masks;
+    var lines = el.querySelectorAll(".line");
+    if (lines.length) {
+      Array.prototype.forEach.call(lines, function (line) {
+        var mask = document.createElement("span");
+        mask.className = "line-mask";
+        line.parentNode.insertBefore(mask, line);
+        mask.appendChild(line);
+        masks.push(mask);
+      });
+    } else {
+      var mask = document.createElement("span");
+      mask.className = "line-mask";
+      var inner = document.createElement("span");
+      while (el.firstChild) inner.appendChild(el.firstChild);
+      mask.appendChild(inner);
+      el.appendChild(mask);
+      masks.push(mask);
+    }
+    return masks;
+  }
+
+  /* ---------- Auftakt: die erste Sekunde ---------- */
+
+  var sequence = [];
+  var head = document.querySelector(".hero, .page-head");
+
+  if (head) {
+    var title = head.querySelector("h1");
+    var kicker = head.querySelector(".hero__kicker, .crumbs");
+    var aside = head.querySelector(".hero__aside, .page-head__aside");
+    var actions = head.querySelector(".hero__actions");
+
+    if (kicker) {
+      mark(kicker, 0);
+      sequence.push([kicker, 60]);
+    }
+
+    maskLines(title).forEach(function (mask, i) {
+      mask.style.setProperty("--d", (0.18 + i * 0.11).toFixed(2) + "s");
+      sequence.push([mask, 80]);
+    });
+
+    if (aside) {
+      mark(aside, 0);
+      aside.style.setProperty("--d", "0.66s");
+      sequence.push([aside, 80]);
+    }
+
+    if (actions) {
+      mark(actions, 0);
+      actions.style.setProperty("--d", "0.78s");
+      sequence.push([actions, 80]);
+    }
+  }
+
+  function playSequence() {
+    sequence.forEach(function (item) {
+      window.setTimeout(function () { item[0].classList.add("is-in"); }, item[1]);
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", function () { raf(playSequence); });
+  } else {
+    raf(playSequence);
+  }
+
+  /* ---------- Ankunft beim Scrollen ---------- */
+
+  var observed = document.querySelectorAll("[data-anim]");
+  var hasIO = "IntersectionObserver" in window;
+
+  if (hasIO) {
+    var arrival = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add("is-in");
+        arrival.unobserve(entry.target);
+      });
+    }, { rootMargin: "0px 0px -8% 0px", threshold: 0.01 });
+
+    Array.prototype.forEach.call(observed, function (el) { arrival.observe(el); });
+  } else {
+    Array.prototype.forEach.call(observed, function (el) { el.classList.add("is-in"); });
+  }
+
+  /* ---------- Zahlen zählen hoch ---------- */
+
+  function countUp(el) {
+    var target = parseFloat(el.getAttribute("data-count"));
+    if (isNaN(target)) return;
+    var duration = 1150;
+    var start = null;
+
+    function frame(t) {
+      if (start === null) start = t;
+      var p = Math.min(1, (t - start) / duration);
+      var eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = String(Math.round(target * eased));
+      if (p < 1) raf(frame);
+    }
+
+    raf(frame);
+  }
+
+  var counters = document.querySelectorAll("[data-count]");
+  if (counters.length) {
+    if (hasIO) {
+      var counterObserver = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          countUp(entry.target);
+          counterObserver.unobserve(entry.target);
+        });
+      }, { threshold: 0.6 });
+      Array.prototype.forEach.call(counters, function (el) { counterObserver.observe(el); });
+    } else {
+      Array.prototype.forEach.call(counters, function (el) { el.textContent = el.getAttribute("data-count"); });
+    }
+  }
+
+  /* ---------- Schlusssatz, Wort für Wort ---------- */
+
+  var wordHost = document.querySelector(".cta__title");
+  var words = [];
+
+  if (wordHost) {
+    var parts = wordHost.textContent.trim().split(/\s+/);
+    wordHost.textContent = "";
+    parts.forEach(function (word, i) {
+      var span = document.createElement("span");
+      span.className = "w";
+      span.textContent = word;
+      wordHost.appendChild(span);
+      if (i < parts.length - 1) wordHost.appendChild(document.createTextNode(" "));
+      words.push(span);
+    });
+  }
+
+  function updateWords() {
+    if (!words.length) return;
+    var rect = wordHost.getBoundingClientRect();
+    var vh = window.innerHeight;
+    var progress = (vh * 0.9 - rect.top) / (vh * 0.55);
+    progress = Math.max(0, Math.min(1, progress));
+    var on = Math.round(progress * words.length);
+    for (var i = 0; i < words.length; i++) {
+      words[i].classList.toggle("is-on", i < on);
+    }
+  }
+
+  /* ---------- Vier Schritte: Linie füllt sich ---------- */
+
+  var steps = document.querySelector(".steps");
+
+  function updateSteps() {
+    if (!steps) return;
+    var rect = steps.getBoundingClientRect();
+    var vh = window.innerHeight;
+    var progress = (vh * 0.82 - rect.top) / (rect.height + vh * 0.2);
+    steps.style.setProperty("--p", Math.max(0, Math.min(1, progress)).toFixed(3));
+  }
+
+  /* ---------- Lesefortschritt oben ---------- */
+
+  var bar = document.createElement("div");
+  bar.className = "scroll-progress";
+  bar.setAttribute("aria-hidden", "true");
+  var barFill = document.createElement("div");
+  barFill.className = "scroll-progress__fill";
+  bar.appendChild(barFill);
+  document.body.appendChild(bar);
+
+  function updateBar() {
+    var max = document.documentElement.scrollHeight - window.innerHeight;
+    var progress = max > 0 ? window.scrollY / max : 0;
+    barFill.style.setProperty("--sp", progress.toFixed(4));
+  }
+
+  /* ---------- Eine Schleife für alles ---------- */
+
+  var ticking = false;
+
+  function onScroll() {
+    if (ticking) return;
+    ticking = true;
+    raf(function () {
+      updateBar();
+      updateWords();
+      updateSteps();
+      ticking = false;
+    });
+  }
+
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", onScroll, { passive: true });
+  updateBar();
+  updateWords();
+  updateSteps();
+})();
